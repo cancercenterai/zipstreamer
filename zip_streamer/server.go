@@ -4,14 +4,18 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
 )
+
+// Upper bound for a JSON descriptor, from a request body or a list file.
+const maxDescriptorBytes = 10 << 20
 
 type Server struct {
 	router            *mux.Router
@@ -34,8 +38,14 @@ func NewServer() *Server {
 	r.HandleFunc("/download", server.HandleGetDownload).Methods("GET")
 	r.HandleFunc("/create_download_link", server.HandleCreateLink).Methods("POST")
 	r.HandleFunc("/download_link/{link_id}", server.HandleDownloadLink).Methods("GET")
+	r.HandleFunc("/healthz", server.HandleHealth).Methods("GET")
 
 	return &server
+}
+
+func (s *Server) HandleHealth(w http.ResponseWriter, req *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"status":"ok"}`))
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +73,7 @@ func (s *Server) HandleCreateLink(w http.ResponseWriter, req *http.Request) {
 }
 
 func (s *Server) parseZipRequest(w http.ResponseWriter, req *http.Request) (*ZipDescriptor, error) {
-	body, err := ioutil.ReadAll(req.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, maxDescriptorBytes))
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		w.Write([]byte(`{"status":"error","error":"missing body"}`))
@@ -113,7 +123,14 @@ func (s *Server) HandleGetDownload(w http.ResponseWriter, req *http.Request) {
 }
 
 func retrieveZipDescriptorFromUrl(listfileUrl string) (*ZipDescriptor, error) {
-	listfileResp, err := http.Get(listfileUrl)
+	parsedUrl, err := url.Parse(listfileUrl)
+	if err != nil {
+		return nil, err
+	}
+	if !IsUrlAllowed(parsedUrl) {
+		return nil, errors.New("list file URL not allowed")
+	}
+	listfileResp, err := httpClient.Get(listfileUrl)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +138,7 @@ func retrieveZipDescriptorFromUrl(listfileUrl string) (*ZipDescriptor, error) {
 	if listfileResp.StatusCode != http.StatusOK {
 		return nil, errors.New("List File Server Error")
 	}
-	body, err := ioutil.ReadAll(listfileResp.Body)
+	body, err := io.ReadAll(io.LimitReader(listfileResp.Body, maxDescriptorBytes))
 	if err != nil {
 		return nil, err
 	}

@@ -23,9 +23,11 @@ func main() {
 	}
 
 	httpServer := &http.Server{
-		Addr:        ":" + port,
-		Handler:     zipServer,
-		ReadTimeout: 10 * time.Second,
+		Addr:              ":" + port,
+		Handler:           zipServer,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	shutdownChannel := make(chan os.Signal, 10)

@@ -34,37 +34,13 @@ func (z *ZipStream) StreamAllFiles() error {
 	success := 0
 
 	for _, entry := range z.entries {
-		resp, err := http.Get(entry.Url().String())
-		if err != nil {
-			continue
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			continue
-		}
-
-		header := &zip.FileHeader{
-			Name:     entry.ZipPath(),
-			Method:   z.CompressionMethod,
-			Modified: time.Now(),
-		}
-		entryWriter, err := zipWriter.CreateHeader(header)
+		written, err := z.streamFile(zipWriter, entry)
 		if err != nil {
 			return err
 		}
-
-		_, err = io.Copy(entryWriter, resp.Body)
-		if err != nil {
-			return err
+		if written {
+			success++
 		}
-
-		zipWriter.Flush()
-		flushingWriter, ok := z.destination.(http.Flusher)
-		if ok {
-			flushingWriter.Flush()
-		}
-
-		success++
 	}
 
 	if success == 0 {
@@ -72,4 +48,40 @@ func (z *ZipStream) StreamAllFiles() error {
 	}
 
 	return zipWriter.Close()
+}
+
+// streamFile copies one file into the archive. A file that cannot be fetched is skipped
+// (written false, no error); an error means the archive is already broken.
+func (z *ZipStream) streamFile(zipWriter *zip.Writer, entry *FileEntry) (bool, error) {
+	resp, err := httpClient.Get(entry.Url().String())
+	if err != nil {
+		return false, nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false, nil
+	}
+
+	header := &zip.FileHeader{
+		Name:     entry.ZipPath(),
+		Method:   z.CompressionMethod,
+		Modified: time.Now(),
+	}
+	entryWriter, err := zipWriter.CreateHeader(header)
+	if err != nil {
+		return false, err
+	}
+
+	_, err = io.Copy(entryWriter, resp.Body)
+	if err != nil {
+		return false, err
+	}
+
+	zipWriter.Flush()
+	flushingWriter, ok := z.destination.(http.Flusher)
+	if ok {
+		flushingWriter.Flush()
+	}
+
+	return true, nil
 }

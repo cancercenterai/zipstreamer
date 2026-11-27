@@ -1,10 +1,15 @@
 <h1 align="center"><img alt="Zipstreamer Logo" src="https://user-images.githubusercontent.com/848343/200652990-70e5f59d-c699-42ed-9a4f-a92cdfddda0d.png" width="300"></h1>
 
-[![Build and Test](https://github.com/scosman/zipstreamer/actions/workflows/test.yml/badge.svg)](https://github.com/scosman/zipstreamer/actions/workflows/test.yml)
-[![Format and Vet](https://github.com/scosman/zipstreamer/actions/workflows/format_check.yml/badge.svg)](https://github.com/scosman/zipstreamer/actions/workflows/format_check.yml)
-[![Docker Generation](https://github.com/scosman/zipstreamer/actions/workflows/publish.yml/badge.svg)](https://github.com/scosman/zipstreamer/pkgs/container/packages%2Fzipstreamer)
-[![Go Report Card](https://goreportcard.com/badge/github.com/scosman/zipstreamer)](https://goreportcard.com/report/github.com/scosman/zipstreamer)
-[![Go Reference](https://pkg.go.dev/badge/github.com/scosman/zipstreamer.svg)](https://pkg.go.dev/github.com/scosman/zipstreamer)
+## Fork of scosman/zipstreamer
+
+This is the CancerCenter.AI fork of [scosman/zipstreamer](https://github.com/scosman/zipstreamer) (MIT). Changes:
+
+ - Built with a current Go on `gcr.io/distroless/static-debian13:nonroot` (no shell, runs as uid 65532)
+ - `ZS_URL_PREFIX` takes space separated prefixes, matched on scheme, host and path (not as a raw string),
+   and it also applies to redirects and to list file URLs
+ - Timeouts for upstream connections and response headers, a 10 MiB limit for JSON descriptors, response
+   bodies closed after each file, `GET /healthz`
+ - Image published as `ghcr.io/cancercenterai/zipstreamer:<tag>` by `.github/workflows/ci.yml`
 
 **ZipStreamer** is a golang microservice for streaming zip files from a series of web links, on the fly. For example, if you have 200 files on S3, and you want to download a zip file of them, you can do so in 1 request to this server.
 
@@ -195,17 +200,13 @@ docker build --tag docker-zipstreamer .
 docker run --env PORT=8080 -p 8080:8080 docker-zipstreamer
 ```
 
-#### Run Official Package from Github Packages
+#### Run the Published Image
 
-Official packages are published on Github packages. To pull latest stable release:
+Each `v*` tag is published as `ghcr.io/cancercenterai/zipstreamer:<tag>`:
 
 ```
-docker pull ghcr.io/scosman/packages/zipstreamer:stable
-# Start on port 8080
-docker run --env PORT=8080 -p 8080:8080 ghcr.io/scosman/packages/zipstreamer:stable
+docker run --env PORT=8080 -p 8080:8080 ghcr.io/cancercenterai/zipstreamer:v1.2.0
 ```
-
-Note: `stable` pulls the latest github release. Use `ghcr.io/scosman/packages/zipstreamer:latest` for top of tree.
 
 <a name="customize-a"></a>
 ## Configuration Options
@@ -213,7 +214,7 @@ Note: `stable` pulls the latest github release. Use `ghcr.io/scosman/packages/zi
 These environment variables can be used to configure the server:
 
  - `PORT` - Defaults to 4008. Sets which port the HTTP server binds to.
- - `ZS_URL_PREFIX` - If set, the server will verify the `url` property of the files in the JSON zip file descriptors start with this prefix. Useful to preventing others from using your server to serve their files.
+ - `ZS_URL_PREFIX` - If set, the server will verify the `url` property of the files in the JSON zip file descriptors, list file URLs and redirect targets start with one of these space separated prefixes (same scheme and host, path starting with the prefix path). Useful to preventing others from using your server to serve their files, or to read internal services.
  - `ZS_COMPRESSION` - Defaults to no compression. It's not universally known, but zip files can be uncompressed, and used only to combining many files into one file. Set to `DEFLATE` to use zip deflate compression. **WARNING - enabling compression uses CPU, and will reduce throughput of server**. Note: for files with internal compression (JPEGs, MP4s, etc), zip DEFLATE compression will often increase the total zip file size.
   - `ZS_LISTFILE_URL_PREFIX` - See documentation for `GET /download`
 
